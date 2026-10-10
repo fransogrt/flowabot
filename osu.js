@@ -1,6 +1,7 @@
 const axios = require('axios');
 const ojsama = require('ojsama');
 const rosu = require("rosu-pp-js");
+const ppCalc = require('./pp-calc.js');
 const bparser = require("bparser-js");
 
 const osuBeatmapParser = require('osu-parser');
@@ -835,13 +836,7 @@ async function getScore(recent_raw, cb){
             })
         }
 
-        let speed = 1;
-
-        if (recent.mods.map(x => x.acronym).includes("DT") || recent.mods.map(x => x.acronym).includes("NC")) {
-            speed *= recent.mods.filter(mod => mod.acronym == "DT" || mod.acronym == "NC")[0].settings?.speed_change ?? 1.5;
-        } else if (recent.mods.map(x => x.acronym).includes("HT") || recent.mods.map(x => x.acronym).includes("DC")) {
-            speed *= recent.mods.filter(mod => mod.acronym == "HT" || mod.acronym == "DC")[0].settings?.speed_change ?? 0.75;
-        }
+        let speed = ppCalc.modsClockRate(recent.mods);
 
         let fail_percent = 1;
 
@@ -852,49 +847,9 @@ async function getScore(recent_raw, cb){
             let beatmap_path = path.resolve(config.osu_cache_path, `${recent_raw.beatmap.id}.osu`);
 			const beatmap_content = await fs.readFile(beatmap_path, 'utf8');
 
-            const set_on_lazer = recent_raw.build_id ? true : false;
-
-            const play_params = {
-                lazer: set_on_lazer,
-                mods: recent_raw.mods,
-                n300: recent_raw.statistics.great ?? 0,
-                n100: recent_raw.statistics.ok ?? 0,
-                n50: recent_raw.statistics.meh ?? 0,
-                misses: recent_raw.statistics.miss ?? 0,
-                combo: recent_raw.max_combo,
-                clockRate: speed,
-            }
-
-			if (recent_raw.statistics.large_tick_hit)
-				play_params.largeTickHits = recent_raw.statistics.large_tick_hit;
-
-			if (recent_raw.statistics.slider_tail_hit)
-				play_params.sliderEndHits = recent_raw.statistics.slider_tail_hit;
-
-            if (recent_raw.legacy_total_score) {
-                play_params.legacyTotalScore = recent_raw.legacy_total_score
-            }
-
-            const fc_play_params = {
-                lazer: set_on_lazer,
-                mods: recent_raw.mods,
-                clockRate: speed,
-                n300: (recent_raw.statistics.great ?? 0) + (recent_raw.statistics.miss ?? 0),
-                n100: recent_raw.statistics.ok ?? 0,
-                n50: recent_raw.statistics.meh ?? 0,
-            }
-
-
-            const rosu_map = new rosu.Beatmap(beatmap_content)
-			const play = new rosu.Performance(play_params).calculate(rosu_map);
-			const fc_play = new rosu.Performance(fc_play_params).calculate(rosu_map);
-			const attributes = new rosu.BeatmapAttributesBuilder({
-				map: rosu_map,
-				mods: recent_raw.mods,
-				clockRate: speed,
-			}).build();
-
-			rosu_map.free();
+            const rosu_map = new rosu.Beatmap(beatmap_content);
+            const calc = ppCalc.calculatePlay(rosu_map, recent_raw);
+            rosu_map.free();
 
             recent = Object.assign({
                 approved: beatmapset.status,
@@ -905,33 +860,29 @@ async function getScore(recent_raw, cb){
                 version: beatmap.version,
                 bpm_min: beatmap.bpm_min * speed,
                 bpm_max: beatmap.bpm_max * speed,
-                legacy_max_combo: play.difficulty.maxCombo,
+                legacy_max_combo: calc.max_combo,
                 bpm: beatmap.bpm * speed,
                 creator: beatmapset.creator,
                 creator_id: beatmapset.user_id,
                 approved_date: beatmapset.ranked_date,
                 updated_date: beatmapset.last_updated,
-                cs: attributes.cs,
-                ar: attributes.ar,
-                od: attributes.od,
-                hp: attributes.hp,
+                cs: calc.attrs.cs,
+                ar: calc.attrs.ar,
+                od: calc.attrs.od,
+                hp: calc.attrs.hp,
                 duration: beatmap.total_length,
                 fail_percent: fail_percent
             }, recent);
 
             recent = Object.assign({
-                stars: play.difficulty.stars,
-                pp_fc: fc_play.pp,
+                stars: calc.stars,
+                pp_fc: calc.pp_fc,
                 acc: recent_raw.accuracy * 100,
-                acc_fc: calculateAccuracy({ 
-                    great: recent_raw.statistics.great ?? 0,
-                    ok: recent_raw.statistics.ok ?? 0,
-                    meh: recent_raw.statistics.meh ?? 0,
-                }),
+                acc_fc: calc.acc_fc,
             }, recent);
 
             if(recent.pp == null || process.env.ALWAYS_CALCULATE == "1")
-                recent.pp = play.pp;
+                recent.pp = calc.pp;
 
             let strains_bar;
 
