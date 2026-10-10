@@ -1746,34 +1746,17 @@ module.exports = {
 
             top.accuracy = (top.accuracy * 100).toFixed(2);
 
-            let speed = 1;
-
-            if (top.mods.map(x => x.acronym).includes("DT") || top.mods.map(x => x.acronym).includes("NC")) {
-                speed *= top.mods.filter(mod => mod.acronym == "DT" || mod.acronym == "NC")[0].settings?.speed_change ?? 1.5;
-            } else if (top.mods.map(x => x.acronym).includes("HT") || top.mods.map(x => x.acronym).includes("DC")) {
-                speed *= top.mods.filter(mod => mod.acronym == "HT" || mod.acronym == "DC")[0].settings?.speed_change ?? 0.75;
-            }
-
             await helper.downloadBeatmap(top.beatmap.id)
             const beatmap_path = path.resolve(config.osu_cache_path, `${top.beatmap.id}.osu`);
 			const beatmap_content = await fs.readFile(beatmap_path, 'utf8');
 
-            const play_params = {
-                mods: top.mods,
-                n300: Number(top.statistics.great ?? 0 + top.statistics.miss ?? 0),
-                n100: Number(top.statistics.ok ?? 0),
-                n50: Number(top.statistics.meh ?? 0),
-                clockRate: speed,
-            }
-
             const rosu_map = new rosu.Beatmap(beatmap_content);
-			const pp_fc = new rosu.Performance(play_params).calculate(rosu_map);
-
+            const calc = ppCalc.calculatePlay(rosu_map, top);
 			rosu_map.free();
 
-            top.stars = pp_fc.difficulty.stars;
-            top.pp_fc = pp_fc.pp;
-            top.acc_fc = calculateAccuracy({great: play_params.n300, ok: play_params.n100, meh: play_params.n50}).toFixed(2);
+            top.stars = calc.stars;
+            top.pp_fc = calc.pp_fc;
+            top.acc_fc = calc.acc_fc.toFixed(2);
             top.rank_emoji = getRankEmoji(top.rank);
         }
 
@@ -1804,34 +1787,17 @@ module.exports = {
 
             pin.accuracy = (pin.accuracy * 100).toFixed(2);
 
-            let speed = 1;
-
-            if (pin.mods.map(x => x.acronym).includes("DT") || pin.mods.map(x => x.acronym).includes("NC")) {
-                speed *= pin.mods.filter(mod => mod.acronym == "DT" || mod.acronym == "NC")[0].settings?.speed_change ?? 1.5;
-            } else if (pin.mods.map(x => x.acronym).includes("HT") || pin.mods.map(x => x.acronym).includes("DC")) {
-                speed *= pin.mods.filter(mod => mod.acronym == "HT" || mod.acronym == "DC")[0].settings?.speed_change ?? 0.75;
-            }
-
             await helper.downloadBeatmap(pin.beatmap.id)
             const beatmap_path = path.resolve(config.osu_cache_path, `${pin.beatmap.id}.osu`);
 			const beatmap_content = await fs.readFile(beatmap_path, 'utf8');
 
-            const play_params = {
-                mods: pin.mods,
-                n300: Number(pin.statistics.great ?? 0 + pin.statistics.miss ?? 0),
-                n100: Number(pin.statistics.ok ?? 0),
-                n50: Number(pin.statistics.meh ?? 0),
-                clockRate: speed,
-            }
-
             const rosu_map = new rosu.Beatmap(beatmap_content);
-			const pp_fc = new rosu.Performance(play_params).calculate(rosu_map);
-
+            const calc = ppCalc.calculatePlay(rosu_map, pin);
 			rosu_map.free();
 
-            pin.stars = pp_fc.difficulty.stars;
-            pin.pp_fc = pp_fc.pp;
-            pin.acc_fc = calculateAccuracy({great: play_params.n300, ok: play_params.n100, meh: play_params.n50}).toFixed(2);
+            pin.stars = calc.stars;
+            pin.pp_fc = calc.pp_fc;
+            pin.acc_fc = calc.acc_fc.toFixed(2);
             pin.rank_emoji = getRankEmoji(pin.rank);
 
         }
@@ -1863,34 +1829,17 @@ module.exports = {
 
             first.accuracy = (first.accuracy * 100).toFixed(2);
 
-            let speed = 1;
-
-            if (first.mods.map(x => x.acronym).includes("DT") || first.mods.map(x => x.acronym).includes("NC")) {
-                speed *= first.mods.filter(mod => mod.acronym == "DT" || mod.acronym == "NC")[0].settings?.speed_change ?? 1.5;
-            } else if (first.mods.map(x => x.acronym).includes("HT") || first.mods.map(x => x.acronym).includes("DC")) {
-                speed *= first.mods.filter(mod => mod.acronym == "HT" || mod.acronym == "DC")[0].settings?.speed_change ?? 0.75;
-            }
-
             await helper.downloadBeatmap(first.beatmap.id)
             const beatmap_path = path.resolve(config.osu_cache_path, `${first.beatmap.id}.osu`);
 			const beatmap_content = await fs.readFile(beatmap_path, 'utf8');
 
-            const play_params = {
-                mods: first.mods,
-                n300: Number(first.statistics.great ?? 0 + first.statistics.miss ?? 0),
-                n100: Number(first.statistics.ok ?? 0),
-                n50: Number(first.statistics.meh ?? 0),
-                clockRate: speed,
-            }
-
             const rosu_map = new rosu.Beatmap(beatmap_content);
-			const pp_fc = new rosu.Performance(play_params).calculate(rosu_map);
-
+            const calc = ppCalc.calculatePlay(rosu_map, first);
 			rosu_map.free();
 
-            first.stars = pp_fc.difficulty.stars;
-            first.pp_fc = pp_fc.pp;
-            first.acc_fc = calculateAccuracy({great: play_params.n300, ok: play_params.n100, meh: play_params.n50}).toFixed(2);
+            first.stars = calc.stars;
+            first.pp_fc = calc.pp_fc;
+            first.acc_fc = calc.acc_fc.toFixed(2);
             first.rank_emoji = getRankEmoji(first.rank);
         }
         
