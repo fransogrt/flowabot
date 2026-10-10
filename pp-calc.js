@@ -16,8 +16,17 @@
  * pp y stars de la play real (el cálculo real es la fuente canónica del star
  * rating), combo máximo del mapa con mods, atributos AR/CS/OD/HP con mods, y
  * proyección FC sobre los params plegados con `acc_fc` derivada del mismo
- * recuento que alimenta el pp FC. El cálculo de calculadora y atributos
- * (`calculatePerformance`/`calculateAttributes`) llega en 2.3.
+ * recuento que alimenta el pp FC.
+ *
+ * Bloque 2.3 — cálculo de calculadora y atributos con mods:
+ * - `calculatePerformance`: rendimiento con parámetros explícitos de
+ *   calculadora (mods en cualquier forma aceptada — string mayúscula tipo
+ *   'HDDT' o array API v2 de {acronym, settings} —, counts/combo/misses,
+ *   precisión, ticks, escalares AR/CS/OD/HP), fijando reglas lazer de forma
+ *   explícita salvo indicación contraria (comportamiento efectivo actual de
+ *   las calculadoras, ahora explícito).
+ * - `calculateAttributes`: atributos con mods (stars, AR/CS/OD/HP, clockRate,
+ *   combo máximo) unificado para cabeceras y calculadoras.
  *
  * Módulo síncrono y puro: sin I/O, sin config, sin estado, sin logging.
  * Única dependencia: rosu-pp-js. El ciclo de vida del `Beatmap` parseado
@@ -245,10 +254,107 @@ function calculatePlay(map, score) {
 	return result;
 }
 
+/**
+ * Opciones de atributos con mods para `calculateAttributes`.
+ * @typedef {Object} AttributeOptions
+ * @property {Object} [mods]      mods en cualquier forma aceptada por la librería (string mayúscula tipo 'HR' o array API v2 de {acronym, settings})
+ * @property {number} [clockRate] tasa de reloj explícita; si no viene, la librería la deriva de los mods (1.5 DT, 0.75 HT, 1 resto)
+ * @property {number} [ar]        escalar de approach rate
+ * @property {number} [cs]        escalar de circle size
+ * @property {number} [od]        escalar de overall difficulty
+ * @property {number} [hp]        escalar de health drain
+ */
+
+/**
+ * Resultado de `calculateAttributes`: star rating y atributos del mapa con
+ * mods (o escalares), unificado para cabeceras y calculadoras.
+ * @typedef {Object} AttributeCalcResult
+ * @property {number} stars     star rating con mods
+ * @property {number} ar        approach rate con mods
+ * @property {number} cs        circle size con mods
+ * @property {number} od        overall difficulty con mods
+ * @property {number} hp        health drain con mods
+ * @property {number} clockRate tasa de reloj efectiva (respecto a los mods)
+ * @property {number} maxCombo  combo máximo del mapa con mods
+ */
+
+/**
+ * Cálculo de rendimiento con parámetros explícitos de calculadora (tarea 2.3).
+ *
+ * Los params se pasan a `rosu.Performance` tal cual — sin reordenar ni
+ * filtrar: mods en cualquier forma aceptada (string mayúscula tipo 'HDDT' o
+ * array API v2 de {acronym, settings}), counts n300/n100/n50/misses, combo,
+ * accuracy, ticks largeTickHits/smallTickHits/sliderEndHits,
+ * legacyTotalScore, clockRate y escalares ar/cs/od/hp, tal como los parsea
+ * hoy `;rosu`. Lo único que se fija es `lazer`: `true` salvo indicación
+ * explícita (`params.lazer ?? true`) — materializa de forma explícita el
+ * comportamiento efectivo actual de las calculadoras (el default de la
+ * librería ya es `true`).
+ *
+ * Devuelve el `PerformanceAttributes` tal cual (`.pp`, `.ppAim`,
+ * `.ppSpeed`, `.ppAccuracy`, `.difficulty.stars`, ... — los campos que leen
+ * los consumidores actuales).
+ *
+ * El `map` debe estar vivo (el llamador gestiona su ciclo de vida); esta
+ * función no lo libera.
+ * @param {import('rosu-pp-js').Beatmap} map
+ * @param {import('rosu-pp-js').PerformanceArgs} params
+ * @returns {import('rosu-pp-js').PerformanceAttributes}
+ */
+function calculatePerformance(map, params) {
+	return new rosu.Performance({ ...params, lazer: params.lazer ?? true }).calculate(map);
+}
+
+/**
+ * Cálculo de atributos con mods, unificado para cabeceras y calculadoras
+ * (tarea 2.3).
+ *
+ * AR/CS/OD/HP y clockRate salen de `BeatmapAttributesBuilder` con `{map,
+ * ...opts}` (mismo uso que hace hoy `commands/rosu.js`); los escalares que
+ * llegan se aplican antes de los mods (semántica no-fija del builder, tope
+ * 10). `stars` y `maxCombo` no existen en `BeatmapAttributes` (verificado
+ * contra `rosu_pp_js.d.ts`: expone ar/od/cs/hp/clockRate y ventanas de hit,
+ * nada más), así que se derriban con un `Difficulty` extra alimentado con
+ * los mismos opts — `DifficultyAttributes` sí expone `.stars` y `.maxCombo`,
+ * y con los mismos ajustes de dificultad produce los mismos stars que el
+ * cálculo interno del `Performance` de la misma play.
+ *
+ * Sin `clockRate` explícito, tanto el builder como el `Difficulty` derivan
+ * la velocidad de los mods (DT/NC/HT/DC).
+ *
+ * El `map` debe estar vivo (el llamador gestiona su ciclo de vida); esta
+ * función no lo libera.
+ * @param {import('rosu-pp-js').Beatmap} map
+ * @param {AttributeOptions} opts
+ * @returns {AttributeCalcResult}
+ */
+function calculateAttributes(map, opts) {
+	const attributes = new rosu.BeatmapAttributesBuilder({
+		map: map,
+		...opts,
+	}).build();
+	const difficulty = new rosu.Difficulty({ ...opts }).calculate(map);
+
+	/** @type {AttributeCalcResult} */
+	const result = {
+		stars: difficulty.stars,
+		ar: attributes.ar,
+		cs: attributes.cs,
+		od: attributes.od,
+		hp: attributes.hp,
+		clockRate: attributes.clockRate,
+		maxCombo: difficulty.maxCombo,
+	};
+
+	return result;
+}
+
 module.exports = {
 	isLazerScore,
 	modsClockRate,
 	buildPlayParams,
 	buildFcParams,
 	calculatePlay,
+	calculatePerformance,
+	calculateAttributes,
 };
