@@ -12,10 +12,19 @@
  * - Derivación del clockRate a partir de los mods (DT/NC/HT/DC, incluidos
  *   settings de cambio de velocidad) como única copia.
  *
+ * Bloque 2.2 — cálculo de play con proyección FC canónica (`calculatePlay`):
+ * pp y stars de la play real (el cálculo real es la fuente canónica del star
+ * rating), combo máximo del mapa con mods, atributos AR/CS/OD/HP con mods, y
+ * proyección FC sobre los params plegados con `acc_fc` derivada del mismo
+ * recuento que alimenta el pp FC. El cálculo de calculadora y atributos
+ * (`calculatePerformance`/`calculateAttributes`) llega en 2.3.
+ *
  * Módulo síncrono y puro: sin I/O, sin config, sin estado, sin logging.
- * El cálculo con estos parámetros (`calculatePlay` y compañía) llega en 2.2/2.3;
- * los contratos de datos se declaran completos desde ya.
+ * Única dependencia: rosu-pp-js. El ciclo de vida del `Beatmap` parseado
+ * (creación/`free()`) lo gestiona el llamador: `calculatePlay` exige un mapa
+ * vivo y no lo libera.
  */
+const rosu = require('rosu-pp-js');
 
 /**
  * Mod de la API v2 tal como llega al motor.
@@ -37,7 +46,7 @@
 
 /**
  * Resultado del cálculo de una play con su proyección FC. Lo devuelve
- * `calculatePlay` (tarea 2.2); el contrato se declara completo desde ya.
+ * `calculatePlay`.
  * @typedef {Object} PlayCalcResult
  * @property {number} pp        pp de la play real (sistema de la librería)
  * @property {number} pp_fc     pp de la proyección FC
@@ -147,8 +156,7 @@ function buildPlayParams(score) {
  * canónica a partir de los params de la play: recuento plegado
  * (`n300_fc = n300 + misses`, `misses: 0`), sin `combo` (combo máximo del
  * mapa), ticks transmitidos sin alterar cuando existen y sin
- * `legacyTotalScore`. La ejecución del cálculo FC y la derivación de `acc_fc`
- * son de la tarea 2.2; aquí solo la construcción de parámetros.
+ * `legacyTotalScore`.
  * @param {ScorePerformanceParams} playParams
  * @returns {ScorePerformanceParams}
  */
@@ -176,9 +184,71 @@ function buildFcParams(playParams) {
 	return params;
 }
 
+/**
+ * Cálculo canónico de una play con su proyección FC (tarea 2.2).
+ *
+ * - Play real: `pp` del cálculo con los params de la play; `stars` y
+ *   `max_combo` tomados del mismo cálculo real (`difficulty.stars` /
+ *   `difficulty.maxCombo`) — el cálculo de la play real es la fuente canónica
+ *   del star rating, no el del FC.
+ * - Proyección FC: `pp_fc` calculado con los params plegados de
+ *   `buildFcParams`; `acc_fc` derivada del MISMO recuento plegado que alimenta
+ *   ese cálculo (fórmula de precisión std, mismo numerador y denominador),
+ *   corrigiendo la derivación de counts crudos sin miss que hace hoy la ruta
+ *   de recent.
+ * - Atributos AR/CS/OD/HP con mods vía `BeatmapAttributesBuilder` con el
+ *   clockRate derivado de los mods.
+ *
+ * El `map` debe estar vivo (el llamador gestiona su ciclo de vida); esta
+ * función no lo libera.
+ * @param {import('rosu-pp-js').Beatmap} map
+ * @param {ApiScoreSubset} score
+ * @returns {PlayCalcResult}
+ */
+function calculatePlay(map, score) {
+	const playParams = buildPlayParams(score);
+	const fcParams = buildFcParams(playParams);
+
+	const play = new rosu.Performance(playParams).calculate(map);
+	const fc = new rosu.Performance(fcParams).calculate(map);
+	const attributes = new rosu.BeatmapAttributesBuilder({
+		map: map,
+		mods: score.mods,
+		clockRate: playParams.clockRate,
+	}).build();
+
+	// Recuento plegado que alimenta el pp FC (los misses pasan al recuento de
+	// 300s): la precisión FC se deriva de esos mismos counts con la fórmula de
+	// precisión std. Con recuento nulo (mapa sin objetos) se fijan 100 para
+	// mantener la postcondición acc_fc ∈ [0, 100].
+	const n300Fc = fcParams.n300;
+	const objectsFc = n300Fc + fcParams.n100 + fcParams.n50;
+	const accFc = objectsFc > 0
+		? (300 * n300Fc + 100 * fcParams.n100 + 50 * fcParams.n50) / (300 * objectsFc) * 100
+		: 100;
+
+	/** @type {PlayCalcResult} */
+	const result = {
+		pp: play.pp,
+		pp_fc: fc.pp,
+		acc_fc: accFc,
+		stars: play.difficulty.stars,
+		max_combo: play.difficulty.maxCombo,
+		attrs: {
+			ar: attributes.ar,
+			cs: attributes.cs,
+			od: attributes.od,
+			hp: attributes.hp,
+		},
+	};
+
+	return result;
+}
+
 module.exports = {
 	isLazerScore,
 	modsClockRate,
 	buildPlayParams,
 	buildFcParams,
+	calculatePlay,
 };
