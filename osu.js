@@ -1924,19 +1924,7 @@ module.exports = {
 				})
 			};
 
-            let speed = 1;
-
-            const isDT = options.mods.find(m => {
-                return m.acronym === "DT"
-            })
-            const isHT = options.mods.find(m => {
-                return m.acronym === "HT"
-            })
-
-            if(isDT)
-                speed *= isDT.settings?.speed_change ?? 1.5;
-            else if(isHT)
-                speed *= isHT.settings?.speed_change ?? 0.75;;
+            let speed = ppCalc.modsClockRate(options.mods);
 
             let bpm = beatmap.bpm * speed;
 
@@ -1945,15 +1933,7 @@ module.exports = {
 			const beatmap_content = await fs.readFile(beatmap_path, 'utf8');
 
             const rosu_map = new rosu.Beatmap(beatmap_content);
-			let diff = new rosu.Difficulty({
-				mods: options.mods,
-				clockRate: speed,
-			}).calculate(rosu_map);
-			let attributes = new rosu.BeatmapAttributesBuilder({
-				map: rosu_map,
-				mods: options.mods,
-				clockRate: speed,
-			}).build();
+            const attributes = ppCalc.calculateAttributes(rosu_map, { mods: options.mods, clockRate: speed });
 
             let accuracies = [90, 95, 97, 98, 99, 99.5, 100];
 
@@ -1973,13 +1953,7 @@ module.exports = {
             for (acc of accuracies) {
 
 
-                const play_params = {
-                    mods: options.mods,
-                    clockRate: speed,
-                    accuracy: acc,
-                }
-
-				const pp_result = new rosu.Performance(play_params).calculate(rosu_map);
+                const pp_result = ppCalc.calculatePerformance(rosu_map, { mods: options.mods, clockRate: speed, accuracy: acc });
 
                 pps.push(Math.round(pp_result.pp))
             }
@@ -2020,7 +1994,7 @@ module.exports = {
             lines[3] = `CS**${+attributes.cs.toFixed(2)}** AR**${+attributes.ar.toFixed(2)}** OD**${+attributes.od.toFixed(2)}** HP**${+attributes.hp.toFixed(2)}** - `;
 
             lines[3] += `**${+bpm.toFixed(1)}** BPM ~ `;
-            lines[3] += `**${+diff.stars.toFixed(2)}**★`;
+            lines[3] += `**${+attributes.stars.toFixed(2)}**★`;
 
 			const bparsed = new bparser.BeatmapParser(beatmap_path);
 
