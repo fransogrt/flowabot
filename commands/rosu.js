@@ -2,10 +2,11 @@ const fs = require('fs').promises;
 const path = require('path');
 const os = require('os');
 const URL = require('url');
-const { Beatmap, Performance, BeatmapAttributesBuilder } = require('rosu-pp-js');
+const { Beatmap } = require('rosu-pp-js');
 
 const helper = require('../helper.js');
 const osu = require('../osu.js');
+const ppCalc = require('../pp-calc.js');
 const config = require('../config.json');
 
 function round(num) {
@@ -153,7 +154,7 @@ module.exports = {
                     }
 					const osuContents = await fs.readFile(beatmap_path, 'utf8');
                     const map = new Beatmap(osuContents);
-                    const perf = new Performance(params).calculate(map);
+                    const perf = ppCalc.calculatePerformance(map, params);
 
                     let pp = round(perf.pp)
                     let aim_pp = round(perf.ppAim)
@@ -169,7 +170,7 @@ module.exports = {
                         fl_stars = `, ${round(perf.difficulty.flashlight)} flashlight stars`
                     }
                     
-					let mapAttr = new BeatmapAttributesBuilder({map: map, ...params}).build();
+					let mapAttr = ppCalc.calculateAttributes(map, params);
 
                     ar = round(mapAttr.ar)
                     od = round(mapAttr.od)
