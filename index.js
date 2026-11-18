@@ -5,7 +5,7 @@ process.on('uncaughtException', function(err){
     console.error(err.stack);
 });
 
-const { Client, GatewayIntentBits, Partials } = require('discord.js');
+const { Client, GatewayIntentBits, IntentsBitField, Partials } = require('discord.js');
 const fs = require('fs').promises;
 const path = require('path');
 const objectPath = require("object-path");
@@ -14,7 +14,11 @@ const chalk = require('chalk');
 const osu = require('./osu.js');
 const helper = require('./helper.js');
 
-const client = new Client({ intents: Object.values(GatewayIntentBits), partials: Object.values(Partials) });
+const intents = process.env.DISCORD_INTENTS 
+    ? process.env.DISCORD_INTENTS.split(',').map(i => GatewayIntentBits[i]) 
+    : Object.values(GatewayIntentBits);
+
+const client = new Client({ intents, partials: Object.values(Partials) });
 
 client.on('error', helper.error);
 
@@ -55,11 +59,12 @@ function isBlacklisted(user_id) {
     return JSON.parse(raw).includes(user_id);
 }
 
-if(config.credentials.client_id && config.credentials.client_secret)
-    osu.init(client, config.credentials.client_id, config.credentials.client_secret, last_beatmap);
+if((process.env.OSU_CLIENT_ID ?? config.credentials.client_id)
+    && (process.env.OSU_CLIENT_SECRET ?? config.credentials.client_secret))
+    osu.init(client, process.env.OSU_CLIENT_ID ?? config.credentials.client_id, process.env.OSU_CLIENT_SECRET ?? config.credentials.client_secret, last_beatmap);
 
 function checkCommand(msg, command){
-    if(!msg.content.startsWith(config.prefix))
+    if(!helper.prefix.some(prefix => msg.content.startsWith(prefix)))
         return false;
 
 	if(msg.author.bot && msg.webhookId == null)
@@ -69,7 +74,7 @@ function checkCommand(msg, command){
 
     let command_match = false;
 
-    let msg_check = msg.content.toLowerCase().substr(config.prefix.length).trim();
+    let msg_check = msg.content.toLowerCase().substr(helper.prefix[0].length).trim();
 
     let commands = command.command;
 
@@ -143,7 +148,16 @@ fs.readdir(commands_path).then(items => {
                 if(!Array.isArray(command.configRequired))
                     configRequired = [configRequired];
 
-                configRequired.forEach(config_path => {
+                let { envRequired } = command;
+
+                if (!Array.isArray(command.envRequired))
+                    envRequired = [envRequired];
+
+                configRequired.forEach((config_path, index) => {
+                    if (process.env[envRequired[index]] != null 
+                        && process.env[envRequired[index]].length > 0)
+                        return;
+
                     if(!objectPath.has(config, config_path)){
                         available = false;
                         unavailability_reason.push(`required config option ${config_path} not set`);
@@ -169,6 +183,22 @@ fs.readdir(commands_path).then(items => {
                 });
             }
 
+            if (command.intentRequired) {
+                let { intentRequired } = command;
+
+                if(!Array.isArray(command.intentRequired))
+                    intentRequired = [intentRequired];
+
+                const intents = new IntentsBitField(client.options.intents).toArray();
+
+                for (const intent of intentRequired) {
+                    if (intents.includes(intent)) continue;
+
+                    available = false;
+                    unavailability_reason.push(`required intent ${intent} not given`);
+                }
+            }
+
             if(available){
                 commands.push(command);
 			}else{
@@ -176,7 +206,7 @@ fs.readdir(commands_path).then(items => {
 					command.command = [command.command];
 
 				console.log('');
-				console.log(chalk.yellow(`${config.prefix}${command.command[0]} was not enabled:`));
+				console.log(chalk.yellow(`${helper.prefix[0]}${command.command[0]} was not enabled:`));
 				unavailability_reason.forEach(reason => {
 					console.log(chalk.yellow(reason));
 				});
@@ -212,9 +242,9 @@ function onMessage(msg){
 
     let argv = msg.content.split(' ');
 
-    argv[0] = argv[0].substr(config.prefix.length);
+    argv[0] = argv[0].substr(helper.prefix[0].length);
 
-    if(config.debug)
+    if(helper.debug)
         helper.log(msg.author.username, ':', msg.content);
 
     if (isBlacklisted(msg.author.id)) return;
@@ -328,15 +358,16 @@ function onMessage(msg){
 
 client.on('messageCreate', onMessage);
 
-client.on('ready', () => {
+client.on('clientReady', () => {
+    client.application?.emojis.fetch().catch(helper.error);
 	helper.log('flowabot is ready');
-	if(config.credentials.discord_client_id)
+	if(process.env.DISCORD_CLIENT_ID ?? config.credentials.discord_client_id)
 		helper.log(
 			`Invite bot to server: ${chalk.blueBright('https://discord.com/api/oauth2/authorize?client_id='
-			+ config.credentials.discord_client_id + '&permissions=8&scope=bot')}`);
+			+ (process.env.DISCORD_CLIENT_ID ?? config.credentials.discord_client_id) + '&permissions=8&scope=bot')}`);
 });
 
-client.login(config.credentials.bot_token).catch(err => {
+client.login(process.env.DISCORD_BOT_TOKEN ?? config.credentials.bot_token).catch(err => {
 	console.error('');
 	console.error(chalk.redBright("Couldn't log into Discord. Wrong bot token?"));
 	console.error('');

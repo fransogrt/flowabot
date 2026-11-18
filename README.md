@@ -10,11 +10,10 @@ Full command list: [COMMANDS](COMMANDS.md)
 
 ### Prerequisites
 
-- Node.js 14 or higher
-- node-gyp — [installation guide](https://github.com/nodejs/node-gyp#installation)
-- gcc/g++ (e.g. `sudo apt install build-essential` on Ubuntu)
-- node-canvas dependencies — [installation guide](https://github.com/Automattic/node-canvas#compiling)
-- Discord bot token and client ID — [Discord Developer Portal](https://discord.com/developers/applications/)
+- **Using Linux or macOS is recommended** (No support for Windows, here's two unofficial guides to run it on Windows if you wanna try anyway: https://github.com/LeaPhant/flowabot/issues/9, https://pastebin.com/g6yuxCCf)
+- Git (https://git-scm.com/book/en/v2/Getting-Started-Installing-Git)
+- Node.js 22 or higher (https://nodejs.org/)
+- Discord bot token and client ID (https://discord.com/developers/applications/)
 - osu! OAuth credentials (client ID + secret) — [osu! account settings](https://osu.ppy.sh/home/account/edit#oauth)
 
 ### Setup
