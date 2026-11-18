@@ -15,6 +15,7 @@ const { createCanvas, loadImage } = require('canvas');
 const ur_calc = require('./renderer/ur.js');
 const frame = require('./renderer/render_frame.js');
 const helper = require('./helper.js');
+const pp_utils = require('./pp_utils.js');
 
 const { ChartJSNodeCanvas } = require('chartjs-node-canvas');
 
@@ -385,98 +386,45 @@ function getDifficultyAttribs(results){
     return output;
 }
 function calculateAccuracy(stats) {
-    const acc = (300 * (stats.great ?? 0) + 100 * (stats.ok ?? 0) + 50 * (stats.meh ?? 0)) / (300 * totalHits(stats))
-    return totalHits(stats) > 0 ? acc * 100 : 0;
+    return pp_utils.calculateAccuracy(stats);
 }
 
 function totalHits(stats) {
-    const hits = (stats.great ?? 0) + (stats.ok ?? 0) + (stats.meh ?? 0) + (stats.miss ?? 0)
-    return hits;
+    return pp_utils.totalHits(stats);
 }
 
 // Centralized clock-rate helper: single source of truth for DT/NC/HT/DC
 // (including custom speed_change from mod settings).
 function getClockRate(mods_enabled) {
-    if (!Array.isArray(mods_enabled))
-        return 1;
-    if (mods_enabled.some(m => m.acronym === "DT" || m.acronym === "NC"))
-        return mods_enabled.find(m => m.acronym === "DT" || m.acronym === "NC").settings?.speed_change ?? 1.5;
-    if (mods_enabled.some(m => m.acronym === "HT" || m.acronym === "DC"))
-        return mods_enabled.find(m => m.acronym === "HT" || m.acronym === "DC").settings?.speed_change ?? 0.75;
-    return 1;
+    return pp_utils.getClockRate(mods_enabled);
 }
 
 function isLazerScore(score_raw) {
-    return !!score_raw?.build_id;
+    return pp_utils.isLazerScore(score_raw);
 }
 
 // Full-count params for the actual play (used by rosu Performance).
 function buildPlayParams(score_raw, speed) {
-    const params = {
-        lazer: isLazerScore(score_raw),
-        mods: score_raw.mods,
-        n300: score_raw.statistics.great ?? 0,
-        n100: score_raw.statistics.ok ?? 0,
-        n50: score_raw.statistics.meh ?? 0,
-        misses: score_raw.statistics.miss ?? 0,
-        combo: score_raw.max_combo,
-        clockRate: speed,
-    };
-
-    if (score_raw.statistics.large_tick_hit)
-        params.largeTickHits = score_raw.statistics.large_tick_hit;
-    if (score_raw.statistics.small_tick_hit)
-        params.smallTickHits = score_raw.statistics.small_tick_hit;
-    if (score_raw.statistics.slider_tail_hit)
-        params.sliderEndHits = score_raw.statistics.slider_tail_hit;
-    if (score_raw.legacy_total_score)
-        params.legacyTotalScore = score_raw.legacy_total_score;
-
-    return params;
+    return pp_utils.buildPlayParams(score_raw, speed);
 }
 
 // FC params: misses become 300s, combo/max ticks default to perfect
 // (so omit misses/combo/ticks/legacy score and let rosu assume full).
 function buildFcParams(score_raw, speed) {
-    return {
-        lazer: isLazerScore(score_raw),
-        mods: score_raw.mods,
-        clockRate: speed,
-        n300: (score_raw.statistics.great ?? 0) + (score_raw.statistics.miss ?? 0),
-        n100: score_raw.statistics.ok ?? 0,
-        n50: score_raw.statistics.meh ?? 0,
-        misses: 0,
-    };
+    return pp_utils.buildFcParams(score_raw, speed);
 }
 
 // Accuracy if the same 100s/50s were kept but misses became 300s (FC).
 function calculateFcAccuracy(statistics) {
-    return calculateAccuracy({
-        great: (statistics.great ?? 0) + (statistics.miss ?? 0),
-        ok: statistics.ok ?? 0,
-        meh: statistics.meh ?? 0,
-    });
+    return pp_utils.calculateFcAccuracy(statistics);
 }
 
-const ROSU_GAMEMODE_BY_SCORE_MODE = {
-    osu: 'Osu',
-    taiko: 'Taiko',
-    fruits: 'Catch',
-    mania: 'Mania',
-};
+const ROSU_GAMEMODE_BY_SCORE_MODE = pp_utils.ROSU_GAMEMODE_BY_SCORE_MODE;
 
 function convertRosuMapToMode(rosu_map, score_mode) {
-    if (!score_mode || score_mode === 'osu')
-        return;
-    const modeName = ROSU_GAMEMODE_BY_SCORE_MODE[score_mode];
-    const gameMode = modeName && rosu.GameMode ? rosu.GameMode[modeName] : undefined;
-    if (gameMode !== undefined) {
-        try {
-            rosu_map.convert(gameMode);
-        } catch (e) {
-            helper.log(`rosu convert to ${score_mode} failed, using osu map`);
-        }
-    }
+    return pp_utils.convertRosuMapToMode(rosu_map, score_mode, rosu.GameMode, (e) => {
+        helper.log(`rosu convert to ${score_mode} failed, using osu map`);
+    });
 }
 
 function calculateCsArOdHp(cs_raw, ar_raw, od_raw, hp_raw, mods_enabled){
@@ -599,12 +547,7 @@ function ordinalSuffix(i) {
 }
 
 function getMaxCombo(score) {
-    const great = score?.maximum_statistics?.great ?? 0
-    const large_tick_hit = score?.maximum_statistics?.large_tick_hit ?? 0
-    // TODO: check if legacy_combo_increase is still used even
-    const legacy_combo_increase = score?.maximum_statistics?.legacy_combo_increase ?? 0
-    const ignore_hit = score?.maximum_statistics?.ignore_hit ?? 0
-    return Number(great + large_tick_hit + legacy_combo_increase + ignore_hit)
+    return pp_utils.getMaxCombo(score);
 }
 
 function convertStandardisedToClassic(score, object_count) {
